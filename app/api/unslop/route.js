@@ -18,7 +18,7 @@ import { FREE_ACCOUNT_LIMIT, getAccountUsage, setAccountUsage } from "../../../l
 // The Anthropic key lives ONLY here, server-side, as an env var. Never in the browser.
 
 const MAX_WORDS = 1000; // per request; chunk longer drafts client-side or raise with care
-const MODEL = "claude-sonnet-4-5"; // fast + strong for rewriting; check docs.claude.com for current models
+const MODEL = "claude-sonnet-5-6"; // current Sonnet; fast + strong for rewriting. See docs.claude.com for current models
 
 function wordCount(t) {
   const m = (t || "").trim().match(/\S+/g);
@@ -35,10 +35,16 @@ async function callClaude(text, system) {
     },
     body: JSON.stringify({
       model: MODEL,
-      max_tokens: 4000,
+      max_tokens: 8000,
+      // Sonnet 5.x always thinks; low effort keeps this bounded rewrite fast and
+      // cheap and leaves room under max_tokens for the thinking plus the result.
+      output_config: { effort: "low" },
       system,
       tools: [UNSLOP_TOOL],
-      tool_choice: { type: "tool", name: UNSLOP_TOOL.name },
+      // Sonnet 5.x rejects a forced tool_choice (400). `auto` + the tool's strict
+      // schema + the prompt's "call the unslop_result tool" instruction still
+      // yields a schema-validated tool_use.input, with a retry if it's skipped.
+      tool_choice: { type: "auto" },
       messages: [{ role: "user", content: `TEXT TO UNSLOP:\n\n${text}` }],
     }),
   });
@@ -54,8 +60,9 @@ async function callClaude(text, system) {
     throw err;
   }
 
-  // Forced tool_choice guarantees a tool_use block whose `input` the API has
-  // already parsed and validated against the schema — no JSON.parse of free text.
+  // The strict tool schema gives a tool_use block whose `input` the API has
+  // already parsed and validated — no JSON.parse of free text. (Any thinking
+  // blocks Sonnet 5.x emits come before it; find() skips past them.)
   const call = (data.content || []).find(
     (b) => b.type === "tool_use" && b.name === UNSLOP_TOOL.name
   );
