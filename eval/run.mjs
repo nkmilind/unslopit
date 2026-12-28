@@ -21,7 +21,7 @@ import {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
-const MODEL = "claude-sonnet-4-5"; // keep in sync with app/api/unslop/route.js
+const MODEL = "claude-sonnet-5-6"; // keep in sync with app/api/unslop/route.js
 const CONCURRENCY = 5;
 
 function loadEnvLocal() {
@@ -44,10 +44,11 @@ async function unslop(text, system) {
     },
     body: JSON.stringify({
       model: MODEL,
-      max_tokens: 4000,
+      max_tokens: 8000,
+      output_config: { effort: "low" }, // Sonnet 5.x always thinks; keep it bounded
       system,
       tools: [UNSLOP_TOOL],
-      tool_choice: { type: "tool", name: UNSLOP_TOOL.name },
+      tool_choice: { type: "auto" }, // Sonnet 5.x rejects a forced tool_choice (400)
       messages: [{ role: "user", content: `TEXT TO UNSLOP:\n\n${text}` }],
     }),
   });
